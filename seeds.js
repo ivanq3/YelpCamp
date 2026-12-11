@@ -32,50 +32,28 @@ var data = [
     }
 ]
 
-//seeding the db with callback hell
-function seedDB(){
-   //Remove all campgrounds
-   Campground.deleteMany({}, function(err){
-        if (err){
-            console.log(err);
-        }
-        console.log("removed campgrounds!");
-        Comment.deleteMany({}, function(err) {
-            if (err){
-                console.log(err);
-            }
-            console.log("removed comments!");
-            //add a few campgrounds
-            data.forEach(function(seed){
-                Campground.create(seed, function(err, campground){
-                    if(err){
-                        console.log(err)
-                    } else {
-                        console.log("added a campground");
-                        //create a comment
-                        Comment.create(
-                            {
-                                text: "This place is great, but I wish there was internet",
-                                author:{
-                                    id : "588c2e092403d111454fff76",
-                                    username: "Jack"
-                                }
-                            }, function(err, comment){
-                                if(err){
-                                    console.log(err);
-                                } else {
-                                    campground.comments.push(comment);
-                                    campground.save();
-                                    console.log("Created new comment");
-                                }
-                            });
-                    }
-                });
+// Replace the local seed data before recreating the example campgrounds.
+async function seedDB() {
+    try {
+        await Campground.deleteMany({});
+        await Comment.deleteMany({});
+
+        for (const seed of data) {
+            const campground = await Campground.create(seed);
+            const comment = await Comment.create({
+                text: "This place is great, but I wish there was internet",
+                author: {
+                    id: "588c2e092403d111454fff76",
+                    username: "Jack"
+                }
             });
-        })
-    }); 
-    //add a few comments
-	// nah, it's ok
+            campground.comments.push(comment);
+            await campground.save();
+            console.log("Created new campground and comment");
+        }
+    } catch (err) {
+        console.log(err);
+    }
 }
- 
+
 module.exports = seedDB;

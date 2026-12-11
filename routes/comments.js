@@ -1,4 +1,5 @@
 const express = require("express");
+const { callbackify } = require("node:util");
 const router = express.Router({mergeParams: true});
 const Campground = require("../models/campground");
 const Comment = require("../models/comment");
@@ -6,7 +7,7 @@ const middleware = require("../middleware");
 
 // REST - NEW
 router.get("/new", middleware.isLoggedIn, (req, res) =>{
-	Campground.findById(req.params.id, (err, foundCampground) =>{
+	callbackify(() => Campground.findById(req.params.id).exec())((err, foundCampground) =>{
 		if(err) {
 			console.log(err);
 			//res.redirect("/campgrounds");
@@ -19,13 +20,13 @@ router.get("/new", middleware.isLoggedIn, (req, res) =>{
 // REST - CREATE
 router.post("/", middleware.isLoggedIn, (req, res) =>{
 	// Lookup for campground by id
-	Campground.findById(req.params.id, (err, foundCampground) =>{
+	callbackify(() => Campground.findById(req.params.id).exec())((err, foundCampground) =>{
 		if(err) {
 			console.log(err);
 			//res.redirect("/campgrounds");
 		} else {
 			// Create new comment
-			Comment.create(req.body.comment, (err, comment) =>{
+			callbackify(() => Comment.create(req.body.comment))((err, comment) =>{
 				if(err) {
 					req.flash("error", "Something went wrong");
 					console.log(err);
@@ -48,12 +49,12 @@ router.post("/", middleware.isLoggedIn, (req, res) =>{
 
 // REST - EDIT
 router.get("/:comment_id/edit", middleware.checkCommentOwnership, (req, res) => {
-	Campground.findById(req.params.id, (err, foundCampground) =>{
+	callbackify(() => Campground.findById(req.params.id).exec())((err, foundCampground) =>{
 		if(err || !foundCampground) {
 			req.flash("error","Campground not found");
 			return res.redirect("back");
 		}
-		Comment.findById(req.params.comment_id, (err, foundComment) =>{
+		callbackify(() => Comment.findById(req.params.comment_id).exec())((err, foundComment) =>{
 			if(err || !foundComment) {
 				res.redirect("back");
 			} else {
@@ -65,7 +66,7 @@ router.get("/:comment_id/edit", middleware.checkCommentOwnership, (req, res) => 
 
 // REST - UPDATE
 router.put("/:comment_id", middleware.checkCommentOwnership, (req, res) => {
-	Comment.findByIdAndUpdate(req.params.comment_id, req.body.comment, (err, updatedComment) =>{
+	callbackify(() => Comment.findByIdAndUpdate(req.params.comment_id, req.body.comment).exec())((err) =>{
 		if(err) {
 			res.redirect("back");
 		} else {
@@ -77,7 +78,7 @@ router.put("/:comment_id", middleware.checkCommentOwnership, (req, res) => {
 
 // REST - DESTROY
 router.delete("/:comment_id", middleware.checkCommentOwnership, (req, res) => {
-	Comment.findByIdAndRemove(req.params.comment_id, (err) =>{
+	callbackify(() => Comment.findByIdAndDelete(req.params.comment_id).exec())((err) =>{
 		if(err) {
 			res.redirect("back");
 		} else {

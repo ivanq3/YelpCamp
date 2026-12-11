@@ -1,4 +1,5 @@
 const express = require("express");
+const { callbackify } = require("node:util");
 const router = express.Router();
 const Campground = require("../models/campground");
 const Comment = require("../models/comment");
@@ -18,7 +19,7 @@ var geocoder = NodeGeocoder(options);
 // REST - INDEX
 router.get("/", function(req,res) {
 	// Get all campgrounds from db
-	Campground.find({}, (err, allCampgrounds) =>{
+	callbackify(() => Campground.find({}).exec())((err, allCampgrounds) =>{
 		if(err){
 			console.log(err);
 		} else {
@@ -45,7 +46,7 @@ router.post("/", middleware.isLoggedIn, function(req, res){
 	};
 	geocoder.geocode(req.body.location, function (err, data) {
 		if (err || !data.length) {
-			req.flash('error', err.message);
+			req.flash('error', err ? err.message : 'Location not found!');
 			return res.redirect('back');
 		}
 		var lat = data[0].latitude;
@@ -53,7 +54,7 @@ router.post("/", middleware.isLoggedIn, function(req, res){
 		var location = data[0].formattedAddress;
 		var newCampground = {name: name, price: price, image: image, description: desc, author:author, location: location, lat: lat, lng: lng};
 		// Create a new campground and save to DB
-		Campground.create(newCampground, function(err, newlyCreated){
+		callbackify(() => Campground.create(newCampground))(function(err){
 			if(err){
 				console.log(err);
 			} else {
@@ -67,7 +68,7 @@ router.post("/", middleware.isLoggedIn, function(req, res){
 // REST - SHOW - more info about one campground
 router.get("/:id", function(req, res) {
 	// Find the campground with provided ID
-	Campground.findById(req.params.id).populate("comments").exec(function(err, foundCampground){
+	callbackify(() => Campground.findById(req.params.id).populate("comments").exec())(function(err, foundCampground){
 		if(err || !foundCampground){
 			req.flash("error", "Campground not found");
 			res.redirect("back");
@@ -81,7 +82,7 @@ router.get("/:id", function(req, res) {
 
 // REST - EDIT
 router.get("/:id/edit", middleware.checkCampgroundOwnership, function(req, res) {
-	Campground.findById(req.params.id, (err, foundCampground) =>{
+	callbackify(() => Campground.findById(req.params.id).exec())((err, foundCampground) =>{
 		res.render("campgrounds/edit",{campground: foundCampground});
 	});
 });
@@ -90,14 +91,14 @@ router.get("/:id/edit", middleware.checkCampgroundOwnership, function(req, res) 
 router.put("/:id", middleware.checkCampgroundOwnership, function(req, res){
   geocoder.geocode(req.body.location, function (err, data) {
     if (err || !data.length) {
-    	req.flash('error', err.message);
+        req.flash('error', err ? err.message : 'Location not found!');
     	return res.redirect('back');
     }
     req.body.campground.lat = data[0].latitude;
     req.body.campground.lng = data[0].longitude;
     req.body.campground.location = data[0].formattedAddress;
 
-    Campground.findByIdAndUpdate(req.params.id, req.body.campground, function(err, campground){
+    callbackify(() => Campground.findByIdAndUpdate(req.params.id, req.body.campground).exec())(function(err, campground){
         if(err){
             req.flash("error", "Location not found!");
             res.redirect("back");
@@ -111,11 +112,11 @@ router.put("/:id", middleware.checkCampgroundOwnership, function(req, res){
 
 // REST - DESTROY
 router.delete("/:id", middleware.checkCampgroundOwnership, function(req, res) {
-	Campground.findByIdAndRemove(req.params.id, (err, campgroundRemoved) =>{
-		if(err) {
-			res.redirect("/campgrounds");
+	callbackify(() => Campground.findByIdAndDelete(req.params.id).exec())((err, campgroundRemoved) =>{
+		if(err || !campgroundRemoved) {
+			return res.redirect("/campgrounds");
 		} 
-        Comment.deleteMany( {_id: { $in: campgroundRemoved.comments } }, (err) => {
+        callbackify(() => Comment.deleteMany({_id: { $in: campgroundRemoved.comments }}).exec())((err) => {
             if (err) {
                 console.log(err);
             }
