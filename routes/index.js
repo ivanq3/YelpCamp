@@ -1,4 +1,5 @@
 const express = require("express");
+const { callbackify } = require("node:util");
 const router = express.Router();
 const passport = require("passport");
 const User = require("../models/user");
@@ -33,7 +34,7 @@ router.post("/register", function(req, res) {
 		email: req.body.email,
 		avatar: req.body.avatar
 	});
-	User.register(newUser, req.body.password, function(err, user) {
+	callbackify(() => User.register(newUser, req.body.password))(function(err, user) {
 		if(err) {
 			req.flash("error", err.message);
 			return res.redirect("/register");
@@ -71,12 +72,12 @@ router.get("/logout", (req, res) =>{
 
 // user profile
 router.get("/users/:id", function(req, res){
-	User.findById(req.params.id, function(err, foundUser){
+	callbackify(() => User.findById(req.params.id).exec())(function(err, foundUser){
 		if(err) {
 			req.flash("error", err.message);
 			return res.redirect("/");
 		}
-		Campground.find().where("author.id").equals(foundUser._id).exec(function(err, campgrounds){
+		callbackify(() => Campground.find().where("author.id").equals(foundUser._id).exec())(function(err, campgrounds){
 			if(err) {
 				req.flash("error", err.message);
 				return res.redirect("/campgrounds");
@@ -102,14 +103,14 @@ router.post("/forgot", function(req, res, next) {
 			});
 		},
 		function(token, done) {
-			User.findOne({ email: req.body.email }, function(err, user) {
+			callbackify(() => User.findOne({ email: req.body.email }).exec())(function(err, user) {
 				if (!user) {
 					req.flash("error", "No account with that email address exists.");
 					return res.redirect("/forgot");
 				}
 				user.resetPasswordToken = token;
 				user.resetPasswordExpires = Date.now() + 3600000; // 1 hour
-				user.save(function(err) {
+				callbackify(() => user.save())(function(err) {
 					done(err, token, user);
 				});
 			});
@@ -144,7 +145,7 @@ router.post("/forgot", function(req, res, next) {
 
 // reset password with token form
 router.get("/reset/:token", function(req, res) {
-	User.findOne({ resetPasswordToken: req.params.token, resetPasswordExpires: { $gt: Date.now() } }, function(err, user) {
+	callbackify(() => User.findOne({ resetPasswordToken: req.params.token, resetPasswordExpires: { $gt: Date.now() } }).exec())(function(err, user) {
 		if (!user) {
     		req.flash("error", "Password reset token is invalid or has expired.");
     		return res.redirect("/forgot");
@@ -157,16 +158,18 @@ router.get("/reset/:token", function(req, res) {
 router.post("/reset/:token", function(req, res) {
 	async.waterfall([
 		function(done) {
-			User.findOne({ resetPasswordToken: req.params.token, resetPasswordExpires: { $gt: Date.now() } }, function(err, user) {
+			callbackify(() => User.findOne({ resetPasswordToken: req.params.token, resetPasswordExpires: { $gt: Date.now() } }).exec())(function(err, user) {
 				if (!user) {
 					req.flash("error", "Password reset token is invalid or has expired.");
 					return res.redirect("back");
 				}
 				if(req.body.password === req.body.confirm) {
-					user.setPassword(req.body.password, function(err) {
+					callbackify(() => user.setPassword(req.body.password))(function(err) {
+						if (err) return done(err);
 						user.resetPasswordToken = undefined;
 						user.resetPasswordExpires = undefined;
-						user.save(function(err) {
+						callbackify(() => user.save())(function(err) {
+							if (err) return done(err);
 							req.logIn(user, function(err) {
 								done(err, user);
 							});
